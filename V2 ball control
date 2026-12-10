@@ -1,0 +1,184 @@
+
+-- BALL CAM CONTROL V2
+-- Delta Android | Camera Prototype
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+
+local active = false
+local ball = nil
+local renderConnection = nil
+local touchConnection = nil
+
+local yaw = 0
+local pitch = 0
+local distance = 7
+local lastTouch = nil
+
+-- INTERFACE
+local gui = Instance.new("ScreenGui")
+gui.Name = "BallCamV2"
+gui.ResetOnSpawn = false
+gui.Parent = game:GetService("CoreGui")
+
+local panel = Instance.new("Frame")
+panel.Size = UDim2.fromOffset(190, 65)
+panel.Position = UDim2.new(0.5, -95, 0.12, 0)
+panel.BackgroundColor3 = Color3.fromRGB(12, 18, 35)
+panel.Parent = gui
+
+Instance.new("UICorner", panel).CornerRadius =
+    UDim.new(0, 10)
+
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, 0, 1, 0)
+status.BackgroundTransparency = 1
+status.Text = "BALL CAM V2: OFF"
+status.TextColor3 = Color3.new(1, 1, 1)
+status.Font = Enum.Font.GothamBold
+status.TextSize = 13
+status.Parent = panel
+
+local function findBall()
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("BasePart") then
+            local n = obj.Name:lower()
+
+            if n == "ball" or n == "soccerball" then
+                return obj
+            end
+        end
+    end
+
+    return nil
+end
+
+local function stop()
+    active = false
+
+    if renderConnection then
+        renderConnection:Disconnect()
+        renderConnection = nil
+    end
+
+    camera.CameraType = Enum.CameraType.Custom
+
+    local character = player.Character
+    local humanoid = character and
+        character:FindFirstChildOfClass("Humanoid")
+
+    if humanoid then
+        camera.CameraSubject = humanoid
+    end
+
+    status.Text = "BALL CAM V2: OFF"
+end
+
+local function start()
+    if active then return end
+
+    ball = findBall()
+
+    if not ball then
+        status.Text = "BALL NÃO ENCONTRADA"
+        return
+    end
+
+    active = true
+    yaw = 0
+    pitch = 0
+
+    camera.CameraType = Enum.CameraType.Scriptable
+
+    status.Text = "BALL CAM V2: ON"
+
+    renderConnection = RunService.RenderStepped:Connect(function()
+        if not ball or not ball.Parent then
+            stop()
+            return
+        end
+
+        local rotation = CFrame.Angles(
+            pitch,
+            yaw,
+            0
+        )
+
+        local offset = rotation.LookVector * -distance
+
+        local target = ball.Position + offset
+
+        camera.CFrame = CFrame.lookAt(
+            target,
+            ball.Position
+        )
+    end)
+end
+
+-- MOVIMENTO DO DEDO
+UIS.InputBegan:Connect(function(input)
+    if not active then return end
+
+    if input.UserInputType == Enum.UserInputType.Touch then
+        lastTouch = input.Position
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if not active then return end
+
+    if input.UserInputType == Enum.UserInputType.Touch
+        and lastTouch then
+
+        local delta = input.Position - lastTouch
+
+        yaw = yaw - delta.X * 0.006
+        pitch = math.clamp(
+            pitch + delta.Y * 0.006,
+            -1.2,
+            1.2
+        )
+
+        lastTouch = input.Position
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch then
+        lastTouch = nil
+    end
+end)
+
+-- BOTÃO DE TESTE
+local button = Instance.new("TextButton")
+button.Size = UDim2.fromOffset(160, 42)
+button.Position = UDim2.new(0.5, -80, 0.85, 0)
+button.BackgroundColor3 = Color3.fromRGB(15, 90, 200)
+button.Text = "ATIVAR / DESATIVAR"
+button.TextColor3 = Color3.new(1, 1, 1)
+button.Font = Enum.Font.GothamBold
+button.TextSize = 12
+button.Parent = gui
+
+Instance.new("UICorner", button).CornerRadius =
+    UDim.new(0, 9)
+
+button.Activated:Connect(function()
+    if active then
+        stop()
+    else
+        start()
+    end
+end)
+
+player.CharacterAdded:Connect(function()
+    task.wait(1)
+    stop()
+end)
+
+print("BALL CAM CONTROL V2 carregado!")
